@@ -1,0 +1,47 @@
+name: Build macOS DMG (乌萨奇 & KKYUPING)
+
+on:
+  workflow_dispatch:
+    inputs:
+      character:
+        description: "选择要打包的 macOS 桌宠角色"
+        required: true
+        default: "usagi"
+        type: choice
+        options:
+          - usagi
+          - kkyuping
+          - all
+  push:
+    branches: [ main, master ]
+    paths:
+      - "macos/**"
+      - ".github/workflows/build-macos-dmg.yml"
+
+jobs:
+  build-dmg:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Pillow for AppIcon.icns generation
+        run: python3 -m pip install --upgrade pillow
+
+      - name: Make build script executable
+        run: chmod +x macos/build_mac_dmg.sh
+
+      - name: Build Usagi macOS DMG
+        if: ${{ github.event.inputs.character == 'usagi' || github.event.inputs.character == 'all' || github.event_name == 'push' }}
+        run: ./macos/build_mac_dmg.sh usagi
+
+      - name: Build KKYUPING macOS DMG
+        if: ${{ github.event.inputs.character == 'kkyuping' || github.event.inputs.character == 'all' }}
+        run: ./macos/build_mac_dmg.sh kkyuping
+
+      - name: Upload macOS DMG Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChibiPet-macOS-DMG
+          path: dist_macos/*.dmg
+          retention-days: 30

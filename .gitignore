@@ -1,0 +1,8 @@
+# 不上传大型 Windows 可执行文件和压缩包，保持仓库极速轻量（约 2 MB）
+*.exe
+*.zip
+*.o
+dist_macos/
+_selfcheck*.png
+_usagi_fullcheck.png
+poster_assets/
