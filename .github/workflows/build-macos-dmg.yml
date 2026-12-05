@@ -1,21 +1,18 @@
-name: Build macOS DMG (乌萨奇 & KKYUPING)
+name: Build macOS DMG (通用 ChibiPet 打包)
 
 on:
   workflow_dispatch:
     inputs:
       character:
-        description: "选择要打包的 macOS 桌宠角色"
+        description: "填角色简称（usagi / kkyuping / all）或任意发布包目录名（如 发布包_吉伊）"
         required: true
         default: "usagi"
-        type: choice
-        options:
-          - usagi
-          - kkyuping
-          - all
+        type: string
   push:
     branches: [ main, master ]
     paths:
       - "macos/**"
+      - "发布包_*/character/**"
       - ".github/workflows/build-macos-dmg.yml"
 
 jobs:
@@ -31,13 +28,18 @@ jobs:
       - name: Make build script executable
         run: chmod +x macos/build_mac_dmg.sh
 
-      - name: Build Usagi macOS DMG
-        if: ${{ github.event.inputs.character == 'usagi' || github.event.inputs.character == 'all' || github.event_name == 'push' }}
-        run: ./macos/build_mac_dmg.sh usagi
-
-      - name: Build KKYUPING macOS DMG
-        if: ${{ github.event.inputs.character == 'kkyuping' || github.event.inputs.character == 'all' }}
-        run: ./macos/build_mac_dmg.sh kkyuping
+      - name: Build macOS DMG
+        run: |
+          TARGET="${{ github.event.inputs.character }}"
+          if [ -z "$TARGET" ]; then
+            TARGET="usagi"
+          fi
+          if [ "$TARGET" = "all" ]; then
+            ./macos/build_mac_dmg.sh usagi
+            ./macos/build_mac_dmg.sh kkyuping
+          else
+            ./macos/build_mac_dmg.sh "$TARGET"
+          fi
 
       - name: Upload macOS DMG Artifacts
         uses: actions/upload-artifact@v4

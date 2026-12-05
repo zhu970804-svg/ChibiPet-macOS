@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 用法: ./build_mac_dmg.sh [usagi|kkyuping]
+# 用法:
+#   ./build_mac_dmg.sh usagi
+#   ./build_mac_dmg.sh kkyuping
+#   ./build_mac_dmg.sh "发布包_吉伊"
 TARGET="${1:-usagi}"
 
 MACOS_ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -9,26 +12,41 @@ CHIBI_ROOT="$(cd "$MACOS_ROOT/.." && pwd)"
 DIST_DIR="$CHIBI_ROOT/dist_macos"
 mkdir -p "$DIST_DIR"
 
+ICON_BG="255,250,238"
 if [ "$TARGET" = "kkyuping" ]; then
-    APP_DISPLAY="KKYUPING"
+    CHAR_SRC="$CHIBI_ROOT/发布包_KKYUPING/character"
     EXEC_NAME="KKYUPING"
     BUNDLE_ID="com.chibipet.kkyuping"
-    CHAR_SRC="$CHIBI_ROOT/发布包_KKYUPING/character"
-    DMG_NAME="KKYUPING-macOS.dmg"
     ICON_BG="255,240,246"
-else
-    APP_DISPLAY="乌萨奇"
+elif [ "$TARGET" = "usagi" ]; then
+    CHAR_SRC="$CHIBI_ROOT/发布包_乌萨奇/character"
     EXEC_NAME="UsagiPet"
     BUNDLE_ID="com.chibipet.usagi"
-    CHAR_SRC="$CHIBI_ROOT/发布包_乌萨奇/character"
-    DMG_NAME="乌萨奇-macOS.dmg"
     ICON_BG="255,250,234"
+else
+    # 通用模式：支持任意 发布包_XXX 或 character 目录路径
+    if [ -f "$CHIBI_ROOT/$TARGET/character/character.json" ]; then
+        CHAR_SRC="$CHIBI_ROOT/$TARGET/character"
+    elif [ -f "$CHIBI_ROOT/$TARGET/character.json" ]; then
+        CHAR_SRC="$CHIBI_ROOT/$TARGET"
+    elif [ -f "$TARGET/character/character.json" ]; then
+        CHAR_SRC="$TARGET/character"
+    else
+        CHAR_SRC="$TARGET"
+    fi
+    # 为任意新角色生成安全纯 ASCII 可执行名与唯一 Bundle ID
+    SAFE_ID="$(python3 -c 'import hashlib,sys; print(hashlib.md5(sys.argv[1].encode()).hexdigest()[:8])' "$TARGET")"
+    EXEC_NAME="ChibiPet_${SAFE_ID}"
+    BUNDLE_ID="com.chibipet.pet${SAFE_ID}"
 fi
 
 if [ ! -f "$CHAR_SRC/character.json" ]; then
     echo "[ERROR] Character directory not found: $CHAR_SRC"
     exit 1
 fi
+
+APP_DISPLAY="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); print(d.get("name","ChibiPet").strip() or "ChibiPet")' "$CHAR_SRC/character.json")"
+DMG_NAME="${APP_DISPLAY}-macOS.dmg"
 
 APP_BUNDLE="$DIST_DIR/${APP_DISPLAY}.app"
 CONTENTS="$APP_BUNDLE/Contents"
@@ -38,7 +56,7 @@ RES_DIR="$CONTENTS/Resources"
 rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIR" "$RES_DIR"
 
-echo "==> Packaging ${APP_DISPLAY}.app (character: $TARGET)..."
+echo "==> Packaging ${APP_DISPLAY}.app (source: $CHAR_SRC)..."
 
 # 1. 写入定制 Info.plist（彻底去 KuroCat 品牌化）
 cat > "$CONTENTS/Info.plist" <<PLIST
@@ -178,6 +196,7 @@ ln -s /Applications "$DMG_STAGE/Applications"
 
 cat > "$DMG_STAGE/Mac首次打开必看.txt" <<TXT
 【${APP_DISPLAY} 桌面键盘宠物 · Mac 安装与首次打开指南】
+（适配 macOS 11.0 及以上，Apple Silicon M1~M4 与 Intel 芯片全原生支持）
 
 1. 安装方法：
    直接把「${APP_DISPLAY}.app」拖进旁边的「Applications（应用程序）」文件夹即可。
@@ -195,7 +214,7 @@ cat > "$DMG_STAGE/Mac首次打开必看.txt" <<TXT
    - 双击脑袋：循环切换 爱心眼 / 星星眼 / 歪头笑眼
    - 输密码框：自动闭眼 + 头顶防偷窥粉白小锁
    - 电脑放歌：自动戴上粉白头戴耳机跟着点头
-   - 右键桌宠：切换键盘配色、大小、镜像翻转、OBS 直播透明/绿幕模式
+   - 右键桌宠：打开暗色控制面板（4套键盘 + 4套鼠标自由混搭、键盘方向翻转、OBS直播透明/绿幕）
 TXT
 
 DMG_OUT="$DIST_DIR/$DMG_NAME"
