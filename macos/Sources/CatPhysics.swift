@@ -26,6 +26,7 @@ extension KeyboardTheme {
         case .classicMilk: return L(rawValue, "Classic Milk White", "Классическая молочно-белая")
         case .midnightHacker: return L(rawValue, "Midnight Hacker Black", "Чёрная «Полночный хакер»")
         case .retroCream: return L(rawValue, "Retro Cream Gray", "Ретро кремово-серая")
+        case .sakuraMilk: return L(rawValue, "Sakura Milk Pink", "Сакура молочно-розовая")
         }
     }
 }
@@ -58,6 +59,7 @@ enum KeyboardTheme: String, CaseIterable {
     case classicMilk = "经典奶白暖黄 (原版)"
     case midnightHacker = "暗夜极客黑"
     case retroCream = "复古奶油灰"
+    case sakuraMilk = "樱花奶昔"
 }
 
 /// How the keyboard RGB backlight travels across the deck.
@@ -251,6 +253,17 @@ final class CatSettings {
     var keyboardTheme: KeyboardTheme {
         didSet { UserDefaults.standard.set(keyboardTheme.rawValue, forKey: "KuroCat.KeyboardTheme") }
     }
+    var mouseTheme: Int {
+        get { UserDefaults.standard.object(forKey: "ChibiPet.MouseTheme") as? Int ?? 3 }
+        set { UserDefaults.standard.set(max(0, min(3, newValue)), forKey: "ChibiPet.MouseTheme") }
+    }
+    var keyboardFacingViewer: Bool {
+        get { UserDefaults.standard.object(forKey: "ChibiPet.KeyboardFacingViewer") as? Bool ?? false }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "ChibiPet.KeyboardFacingViewer")
+            KeyboardLayout.facingViewer = newValue
+        }
+    }
     var eyeTheme: EyeColorTheme {
         didSet { UserDefaults.standard.set(eyeTheme.rawValue, forKey: "KuroCat.EyeTheme") }
     }
@@ -293,11 +306,12 @@ final class CatSettings {
     /// The keyboard/mouse skin the renderer draws: the imported one while its file still exists, else built-in.
     var activeKeyboardSkin: KeyboardSkinSpec {
         let lib = KeyboardSkinLibrary.shared
-        let key = customKeyboard.isEmpty ? "kb:\(keyboardTheme.rawValue)" : "custom:\(customKeyboard)"
+        let key = (customKeyboard.isEmpty ? "kb:\(keyboardTheme.rawValue)" : "custom:\(customKeyboard)") + "|m:\(mouseTheme)"
         if key == cachedKBKey && lib.revision == cachedKBRev, let cached = cachedKBValue {
             return cached
         }
-        let resolved = lib.skin(id: customKeyboard) ?? KeyboardSkinSpec.builtIn(keyboardTheme)
+        var resolved = lib.skin(id: customKeyboard) ?? KeyboardSkinSpec.builtIn(keyboardTheme)
+        resolved.applyMousePreset(mouseTheme)
         cachedKBKey = key
         cachedKBRev = lib.revision
         cachedKBValue = resolved
@@ -2676,6 +2690,40 @@ struct KeyboardSkinSpec: Equatable {
                 accent: .rgba(0.88, 0.42, 0.24),
                 darkText: true
             )
+        case .sakuraMilk:
+            return KeyboardSkinSpec(
+                id: "builtin:3", name: theme.rawValue, author: "ChibiPet", builtIn: true,
+                mouseBody: .rgba(1.0, 0.945, 0.968),
+                mouseBorder: .rgba(0.56, 0.36, 0.44),
+                wheel: .rgba(0.98, 0.46, 0.66),
+                base: .rgba(0.92, 0.68, 0.78),
+                deck: .rgba(0.985, 0.835, 0.895),
+                key: .rgba(1.0, 0.978, 0.988),
+                keyBorder: .rgba(0.90, 0.72, 0.80, 0.85),
+                accent: .rgba(0.98, 0.52, 0.70),
+                darkText: true
+            )
+        }
+    }
+
+    mutating func applyMousePreset(_ idx: Int) {
+        switch idx {
+        case 0: // 樱花粉白
+            mouseBody = .rgba(1.0, 0.945, 0.968)
+            mouseBorder = .rgba(0.56, 0.36, 0.44)
+            wheel = .rgba(0.98, 0.46, 0.66)
+        case 1: // 经典纯白
+            mouseBody = .rgba(0.96, 0.955, 0.935)
+            mouseBorder = .rgba(0.16, 0.16, 0.18)
+            wheel = .rgba(0.96, 0.69, 0.16)
+        case 2: // 暗夜石墨
+            mouseBody = .rgba(0.20, 0.21, 0.24)
+            mouseBorder = .rgba(0.08, 0.08, 0.10)
+            wheel = .rgba(0.77, 0.94, 0.25)
+        default: // 3: 复古奶油
+            mouseBody = .rgba(0.92, 0.89, 0.83)
+            mouseBorder = .rgba(0.30, 0.27, 0.24)
+            wheel = .rgba(0.88, 0.42, 0.24)
         }
     }
 

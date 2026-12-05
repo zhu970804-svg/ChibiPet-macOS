@@ -1378,6 +1378,8 @@ enum CatRenderer {
             accentColor = NSColor(calibratedRed: 0.78, green: 0.95, blue: 0.25, alpha: 1.0)
         case .retroCream:
             accentColor = NSColor(calibratedRed: 0.88, green: 0.42, blue: 0.24, alpha: 1.0)
+        case .sakuraMilk:
+            accentColor = NSColor(calibratedRed: 0.98, green: 0.52, blue: 0.70, alpha: 1.0)
         }
 
         let scale = currentRasterScale(in: ctx)
@@ -1408,6 +1410,11 @@ enum CatRenderer {
                 bodyColor = NSColor(calibratedRed: 0.33, green: 0.31, blue: 0.28, alpha: 1.0)
                 padColor  = NSColor(calibratedRed: 0.42, green: 0.39, blue: 0.35, alpha: 1.0)
                 keyColor  = NSColor(calibratedRed: 0.54, green: 0.50, blue: 0.45, alpha: 1.0)
+            case .sakuraMilk:
+                baseColor = NSColor(calibratedRed: 0.90, green: 0.66, blue: 0.76, alpha: 1.0)
+                bodyColor = NSColor(calibratedRed: 0.98, green: 0.83, blue: 0.89, alpha: 1.0)
+                padColor  = NSColor(calibratedRed: 1.00, green: 0.93, blue: 0.96, alpha: 1.0)
+                keyColor  = NSColor(calibratedRed: 0.96, green: 0.76, blue: 0.85, alpha: 1.0)
             }
             let pTL = CatPhysics.tabletQuadPoint(u: 0.21, v: 0.11)
             let pTR = CatPhysics.tabletQuadPoint(u: 0.94, v: 0.11)
@@ -1548,6 +1555,10 @@ enum CatRenderer {
             barrelCol = NSColor(calibratedRed: 0.28, green: 0.26, blue: 0.24, alpha: 1.0)
             gripCol   = NSColor(calibratedRed: 0.42, green: 0.39, blue: 0.35, alpha: 1.0)
             ringCol   = NSColor(calibratedRed: 0.88, green: 0.42, blue: 0.24, alpha: 1.0)
+        case .sakuraMilk:
+            barrelCol = NSColor(calibratedRed: 0.96, green: 0.74, blue: 0.84, alpha: 1.0)
+            gripCol   = NSColor(calibratedRed: 1.00, green: 0.92, blue: 0.95, alpha: 1.0)
+            ringCol   = NSColor(calibratedRed: 0.98, green: 0.48, blue: 0.68, alpha: 1.0)
         }
 
         // Tapered pen silhouette (nib at x=0 -> tapered cone x=7 -> ergonomic barrel -> rounded eraser cap at x=length)
@@ -1702,6 +1713,7 @@ enum CatRenderer {
         let showLegends: Bool
         let flipped: Bool
         let levelKeyboard: Bool
+        let facingViewer: Bool
         let scale: CGSize
     }
 
@@ -1777,7 +1789,8 @@ enum CatRenderer {
     ) {
         let scale = currentRasterScale(in: ctx)
         let style = KeyboardStyle(kbSkin: kbSkin, showLegends: showLegends, flipped: flipped,
-                                  levelKeyboard: KeyboardLayout.levelKeyboard, scale: scale)
+                                  levelKeyboard: KeyboardLayout.levelKeyboard,
+                                  facingViewer: KeyboardLayout.facingViewer, scale: scale)
         if keyboardArtwork?.style != style {
             keyboardArtwork = makeKeyboardArtwork(style: style)
             marqueeCycleCache = nil
@@ -1984,7 +1997,9 @@ enum CatRenderer {
                     let textRect = CGRect(x: -size.width * 0.5, y: -size.height * 0.5,
                                           width: size.width, height: size.height)
                     // Keyboard faces the cat (180°), so legends read upright from the cat's seat.
-                    let legendAngle: CGFloat = style.levelKeyboard ? .pi : (.pi + 0.052)
+                    let legendAngle: CGFloat = style.facingViewer
+                        ? (style.levelKeyboard ? 0.0 : 0.052)
+                        : (style.levelKeyboard ? .pi : (.pi + 0.052))
                     var transform = CGAffineTransform(translationX: labelCenter.x, y: labelCenter.y).rotated(by: legendAngle)
                     if style.flipped { transform = transform.scaledBy(x: -1, y: 1) }
                     legendBitmap = KeyboardBitmap(bounds: textRect.applying(transform).insetBy(dx: -2, dy: -2),

@@ -560,7 +560,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             flipHorizontal: settings.flipHorizontal,
             levelKeyboard: settings.levelKeyboard,
             scale: settings.scale,
+            keyboardFacingViewer: settings.keyboardFacingViewer,
             keyboardTheme: settings.keyboardTheme,
+            mouseTheme: settings.mouseTheme,
             obsCaptureMode: settings.obsCaptureMode,
             isVisible: isPetVisible
         )
@@ -605,9 +607,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             s.levelKeyboard.toggle()
         case .setScale(let sc):
             overlayWindow.applyScale(sc)
+        case .setKeyboardFacingViewer(let fv):
+            s.keyboardFacingViewer = fv
         case .setKeyboardTheme(let th):
             s.customKeyboard = ""
             s.keyboardTheme = th
+        case .setMouseTheme(let m):
+            s.mouseTheme = m
         case .setObsMode(let mode):
             s.obsCaptureMode = mode
             overlayWindow.applyOBSMode()
