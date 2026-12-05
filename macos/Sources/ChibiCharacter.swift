@@ -60,8 +60,18 @@ final class ChibiEngine {
         cfg.name.isEmpty ? "ChibiPet" : cfg.name
     }
 
+    var passwordPrivacy: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: "ChibiPet.PasswordPrivacy") == nil { return true }
+            return UserDefaults.standard.bool(forKey: "ChibiPet.PasswordPrivacy")
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "ChibiPet.PasswordPrivacy")
+        }
+    }
+
     var isPasswordActive: Bool {
-        IsSecureEventInputEnabled()
+        passwordPrivacy && IsSecureEventInputEnabled()
     }
 
     func hasActiveCharacter() -> Bool {
@@ -150,23 +160,24 @@ final class ChibiEngine {
         let musicBob: CGFloat = (settings.autoHeadphonesOnMusic && physics.isMusicPlaying) ? sin(t * 7.5) * 3.0 : 0.0
 
         let bx = cfg.bodyX + physics.bodyShiftX.value + dragSwing * 14.0
-        let by = cfg.bodyY + breath * 1.1 - scruffS * 20.0 + sleepS * 5.0
+        let by = cfg.bodyY + breath * 1.1 - scruffS * 20.0 + sleepS * 5.0 + musicBob * 0.65
 
         let yawNorm = max(-1, min(1, physics.headYaw.value))
         let pitchNorm = max(-1, min(1, physics.headPitch.value))
-        let hx = cfg.headX + physics.bodyShiftX.value + physics.bodyTilt.value * 20.0 + yawNorm * 7.5 + dragSwing * 8.0
-        let hy = cfg.headY + physics.headOffsetY.value + pitchNorm * 4.5 + breath * 1.3 - scruffS * 22.0 + sleepS * 8.0 + musicBob
+        // 严格对齐 Windows 版：头身紧密锚定，绝不让头部横向滑出身体导致分层！
+        let hx = cfg.headX + physics.bodyShiftX.value + physics.bodyTilt.value * 8.0 + yawNorm * 2.2 + dragSwing * 8.0
+        let hy = cfg.headY + physics.headOffsetY.value * 0.45 + pitchNorm * 2.0 + breath * 1.2 - scruffS * 22.0 + sleepS * 6.0 + musicBob * 0.85
 
         let dblTiltDeg: CGFloat = (activeDblExpr == 3) ? sin(t * 7.5) * 8.5 : 0.0
-        let headAngleDeg = physics.headTilt.value * 57.29578 * 0.72 + yawNorm * cfg.tiltDeg * 0.35 - dragSwing * 16.0 + dblTiltDeg
+        let headAngleDeg = physics.headTilt.value * 57.29578 * 0.55 + yawNorm * cfg.tiltDeg * 0.28 - dragSwing * 14.0 + dblTiltDeg
         let yawRad = yawNorm * 0.42
         let pitchRad = pitchNorm * 0.32
-        let earSwing = physics.earTwitch.value * cfg.earSwingDeg + sin(t * 2.2) * 1.6 + dragSwing * 10.0
+        let earSwing = physics.earTwitch.value * cfg.earSwingDeg + sin(t * 2.2) * 1.4 + dragSwing * 8.0
 
         // 1. 身体层
         ctx.saveGState()
         ctx.translateBy(x: bx, y: by)
-        ctx.rotate(by: (physics.bodyTilt.value * 0.35 - dragSwing * 0.28))
+        ctx.rotate(by: (physics.bodyTilt.value * 0.30 - dragSwing * 0.25))
         if scruffS > 0.45, images["lift_body"] != nil {
             drawPart(in: ctx, name: "lift_body", ox: 0, oy: 0, gs: gs)
         } else {
@@ -174,27 +185,14 @@ final class ChibiEngine {
         }
         ctx.restoreGState()
 
-        // 2. 头部 + 3D 五官 + 表情 + 耳机 + 防偷窥小锁
+        // 2. 头部 + 3D 五官 + 表情 + 耳机 + 防偷窥小锁（头与双耳不再二次位移，100% 紧贴身体不分层！）
         ctx.saveGState()
         ctx.translateBy(x: hx, y: hy)
         ctx.rotate(by: headAngleDeg * .pi / 180.0)
 
-        // 双耳（使用与头部同步的视差）
-        drawPart(in: ctx, name: "ear_L",
-                 ox: yawNorm * cfg.yawRange * (cfg.parts["ear_L"]?.parallax ?? 0.6),
-                 oy: pitchNorm * cfg.pitchRange * (cfg.parts["ear_L"]?.parallax ?? 0.6),
-                 gs: gs, rotDeg: -earSwing * 0.55)
-        drawPart(in: ctx, name: "ear_R",
-                 ox: yawNorm * cfg.yawRange * (cfg.parts["ear_R"]?.parallax ?? 0.6),
-                 oy: pitchNorm * cfg.pitchRange * (cfg.parts["ear_R"]?.parallax ?? 0.6),
-                 gs: gs, rotDeg: earSwing * 0.55)
-
-        // 空白圆脸
-        let headPx = cfg.parts["head"]?.parallax ?? 0.6
-        drawPart(in: ctx, name: "head",
-                 ox: yawNorm * cfg.yawRange * headPx,
-                 oy: pitchNorm * cfg.pitchRange * headPx,
-                 gs: gs)
+        drawPart(in: ctx, name: "ear_L", ox: 0, oy: 0, gs: gs, rotDeg: -earSwing * 0.45)
+        drawPart(in: ctx, name: "ear_R", ox: 0, oy: 0, gs: gs, rotDeg: earSwing * 0.45)
+        drawPart(in: ctx, name: "head", ox: 0, oy: 0, gs: gs)
 
         // 额头眉毛 / 刘海 (hair_front)
         if let hf = cfg.parts["hair_front"] {

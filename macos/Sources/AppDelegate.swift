@@ -105,11 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         catView.onRequestPermission = { [weak self] in
             self?.openInputMonitoringSettings()
         }
-        catView.onRightClickMenu = { [weak self] event in
+        catView.onRightClickMenu = { [weak self] _ in
             guard let self else { return }
             self.wakeToActive()
-            let menu = self.buildMenu()
-            NSMenu.popUpContextMenu(menu, with: event, for: self.overlayWindow.catView)
+            self.showChibiCardMenu(at: NSEvent.mouseLocation)
         }
         catView.onUserInteraction = { [weak self] in
             self?.wakeToActive()
@@ -543,183 +542,140 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func buildMenu() -> NSMenu {
-        let menu = NSMenu()
+    private func currentChibiCardState() -> ChibiCardState {
         let engine = InputEngine.shared
         let settings = CatSettings.shared
         let physics = overlayWindow.catView.physics
+        return ChibiCardState(
+            displayName: ChibiEngine.shared.displayName,
+            statusText: engine.status.needsAttention ? "需开启输入监控" : "监听中",
+            totalKeys: engine.totalKeystrokesToday,
+            kpm: engine.currentKPM,
+            pets: physics.totalPetSessions,
+            passwordPrivacy: ChibiEngine.shared.passwordPrivacy,
+            showKeyBadges: settings.showKeyBadges,
+            fullClickThrough: settings.fullClickThrough,
+            alwaysOnTop: settings.fullScreenOverlay,
+            autoHeadphones: settings.autoHeadphonesOnMusic,
+            flipHorizontal: settings.flipHorizontal,
+            levelKeyboard: settings.levelKeyboard,
+            scale: settings.scale,
+            keyboardTheme: settings.keyboardTheme,
+            obsCaptureMode: settings.obsCaptureMode,
+            isVisible: isPetVisible
+        )
+    }
 
-        func tr(_ zh: String, _ eng: String, _ ru: String) -> String { L(zh, eng, ru) }
+    @objc private func openChibiCardFromMenuBar() {
+        let pt = NSPoint(x: overlayWindow.frame.midX, y: overlayWindow.frame.midY)
+        showChibiCardMenu(at: pt)
+    }
 
-        // Status header
+    private func showChibiCardMenu(at screenPt: NSPoint) {
+        ChibiCardMenuController.shared.show(
+            at: screenPt,
+            stateProvider: { [weak self] in
+                self?.currentChibiCardState() ?? ChibiCardState()
+            },
+            onAction: { [weak self] action in
+                self?.handleChibiCardAction(action)
+            }
+        )
+    }
+
+    private func handleChibiCardAction(_ action: ChibiCardAction) {
+        let s = CatSettings.shared
+        switch action {
+        case .togglePasswordPrivacy:
+            ChibiEngine.shared.passwordPrivacy.toggle()
+        case .toggleKeyBadges:
+            s.showKeyBadges.toggle()
+        case .toggleClickThrough:
+            toggleClickThrough()
+        case .toggleAlwaysOnTop:
+            toggleFullScreenOverlay()
+        case .toggleHeadphones:
+            s.autoHeadphonesOnMusic.toggle()
+            if !s.autoHeadphonesOnMusic {
+                overlayWindow.catView.physics.isMusicPlaying = false
+            }
+        case .toggleFlip:
+            s.flipHorizontal.toggle()
+        case .toggleLevelKeyboard:
+            s.levelKeyboard.toggle()
+        case .setScale(let sc):
+            overlayWindow.applyScale(sc)
+        case .setKeyboardTheme(let th):
+            s.customKeyboard = ""
+            s.keyboardTheme = th
+        case .setObsMode(let mode):
+            s.obsCaptureMode = mode
+            overlayWindow.applyOBSMode()
+        case .reloadCharacter:
+            _ = ChibiEngine.shared.reload()
+        case .toggleVisible:
+            toggleVisibility()
+        case .quitApp:
+            quitApp()
+        }
+        overlayWindow.catView.needsDisplay = true
+        wakeToActive(immediateRedraw: true)
+    }
+
+    private func buildMenu() -> NSMenu {
+        let menu = NSMenu()
+        let engine = InputEngine.shared
+        let physics = overlayWindow.catView.physics
+        let petName = ChibiEngine.shared.displayName
+
         let statusPrefix = engine.status.needsAttention ? "⚠️" : "🟢"
-        let statusText = engine.status.localizedDescription
-        let statusItem = NSMenuItem(title: "\(statusPrefix) \(statusText)", action: engine.status.needsAttention ? #selector(openInputMonitoringSettings) : nil, keyEquivalent: "")
+        let statusItem = NSMenuItem(
+            title: "\(statusPrefix) \(engine.status.localizedDescription)",
+            action: engine.status.needsAttention ? #selector(openInputMonitoringSettings) : nil,
+            keyEquivalent: ""
+        )
         statusItem.target = self
         menu.addItem(statusItem)
 
         if engine.status == .needsPermission {
-            let grantItem = NSMenuItem(title: tr("🔑 前往系统设置开启「输入监控」...", "🔑 Open Input Monitoring Settings...", "🔑 Открыть настройки «Мониторинга ввода»..."), action: #selector(openInputMonitoringSettings), keyEquivalent: "")
+            let grantItem = NSMenuItem(
+                title: "🔑 前往系统设置开启「输入监控」...",
+                action: #selector(openInputMonitoringSettings),
+                keyEquivalent: ""
+            )
             grantItem.target = self
             menu.addItem(grantItem)
         }
 
-        // Live stats
-        let statsTitle = L(
-            "⌨️ 今日击键 \(engine.totalKeystrokesToday)  ·  KPM \(engine.currentKPM)  ·  摸猫 \(physics.totalPetSessions) 次",
-            "⌨️ Today \(engine.totalKeystrokesToday)  ·  KPM \(engine.currentKPM)  ·  Pets \(physics.totalPetSessions)",
-            "⌨️ Сегодня \(engine.totalKeystrokesToday)  ·  KPM \(engine.currentKPM)  ·  Погладили \(physics.totalPetSessions)")
-        let statsItem = NSMenuItem(title: statsTitle, action: nil, keyEquivalent: "")
+        let statsItem = NSMenuItem(
+            title: "♥ \(petName) · 今日击键 \(engine.totalKeystrokesToday) · KPM \(engine.currentKPM) · 摸头 \(physics.totalPetSessions) 次",
+            action: nil,
+            keyEquivalent: ""
+        )
         statsItem.isEnabled = false
         menu.addItem(statsItem)
 
         menu.addItem(.separator())
 
-        // Essential everyday actions only — everything else lives cleanly in the unified Settings window!
-        let visItem = NSMenuItem(title: isPetVisible ? tr("隐藏桌宠", "Hide Pet", "Скрыть питомца") : tr("显示桌宠", "Show Pet", "Показать питомца"), action: #selector(toggleVisibility), keyEquivalent: "")
+        let panelItem = NSMenuItem(title: "打开控制面板...", action: #selector(openChibiCardFromMenuBar), keyEquivalent: ",")
+        panelItem.target = self
+        menu.addItem(panelItem)
+
+        let visItem = NSMenuItem(
+            title: isPetVisible ? "隐藏桌宠" : "显示桌宠",
+            action: #selector(toggleVisibility),
+            keyEquivalent: ""
+        )
         visItem.target = self
         menu.addItem(visItem)
 
-        // Quick Cat Skin switcher submenu
-        let coatMenu = NSMenu()
-        let library = SkinLibrary.shared
-        let customActive = library.skin(id: settings.customSkin) != nil
-        for coat in CatCoatTheme.allCases {
-            let coatTitle = coat.localizedName
-            let item = NSMenuItem(title: coatTitle, action: #selector(selectCoatTheme(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = coat.rawValue
-            item.state = !customActive && settings.coatTheme == coat ? .on : .off
-            coatMenu.addItem(item)
-        }
-        if !library.skins.isEmpty {
-            coatMenu.addItem(.separator())
-            for skin in library.skins {
-                let item = NSMenuItem(title: library.displayName(for: skin), action: #selector(selectCustomSkin(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = skin.id
-                item.state = settings.customSkin == skin.id ? .on : .off
-                if !skin.author.isEmpty { item.toolTip = tr("作者：\(skin.author)", "Author: \(skin.author)", "Автор: \(skin.author)") }
-                coatMenu.addItem(item)
-            }
-        }
-        coatMenu.addItem(.separator())
-        let importItem = NSMenuItem(title: tr("导入皮肤…", "Import Skin…", "Импорт скина…"), action: #selector(showDressingRoom), keyEquivalent: "")
-        importItem.target = self
-        coatMenu.addItem(importItem)
-        let workshopItem = NSMenuItem(title: tr("打开皮肤工坊…", "Open Skin Workshop…", "Открыть мастерскую скинов…"), action: #selector(openSkinWorkshop), keyEquivalent: "")
-        workshopItem.target = self
-        coatMenu.addItem(workshopItem)
-        let openDirItem = NSMenuItem(title: tr("打开皮肤文件夹", "Open Skins Folder", "Открыть папку скинов"), action: #selector(openSkinsFolder), keyEquivalent: "")
-        openDirItem.target = self
-        coatMenu.addItem(openDirItem)
-        if !library.skins.isEmpty {
-            coatMenu.addItem(.separator())
-            let renameMenu = NSMenu()
-            for skin in library.skins {
-                let item = NSMenuItem(title: "✏️ " + library.displayName(for: skin), action: #selector(renameCustomSkin(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = skin.id
-                renameMenu.addItem(item)
-            }
-            let renameParent = NSMenuItem(title: tr("✏️ 重命名皮肤…", "✏️ Rename Skin…", "✏️ Переименовать скин…"), action: nil, keyEquivalent: "")
-            renameParent.submenu = renameMenu
-            coatMenu.addItem(renameParent)
-
-            let deleteMenu = NSMenu()
-            for skin in library.skins {
-                let delTitle = "🗑 " + library.displayName(for: skin)
-                let item = NSMenuItem(title: delTitle, action: #selector(deleteCustomSkin(_:)), keyEquivalent: "")
-                item.attributedTitle = NSAttributedString(
-                    string: delTitle,
-                    attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.menuFont(ofSize: 0)]
-                )
-                item.target = self
-                item.representedObject = skin.id
-                deleteMenu.addItem(item)
-            }
-            let deleteTitle = tr("🗑 删除已导入皮肤…", "🗑 Delete Imported Skin…", "🗑 Удалить импортированный скин…")
-            let deleteParent = NSMenuItem(title: deleteTitle, action: nil, keyEquivalent: "")
-            deleteParent.attributedTitle = NSAttributedString(
-                string: deleteTitle,
-                attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)]
-            )
-            deleteParent.submenu = deleteMenu
-            coatMenu.addItem(deleteParent)
-
-            let batchTitle = tr("📦 批量删除皮肤…", "📦 Batch Delete Skins…", "📦 Удалить несколько скинов…")
-            let batchItem = NSMenuItem(title: batchTitle, action: #selector(openSkinManagerWindow), keyEquivalent: "")
-            batchItem.attributedTitle = NSAttributedString(
-                string: batchTitle,
-                attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.menuFont(ofSize: 0)]
-            )
-            batchItem.target = self
-            coatMenu.addItem(batchItem)
-        }
-        let coatParent = NSMenuItem(title: tr("猫咪皮肤 🐱", "Cat Skin 🐱", "Скин кота 🐱"), action: nil, keyEquivalent: "")
-        coatParent.submenu = coatMenu
-        menu.addItem(coatParent)
-
-        let websiteItem = NSMenuItem(
-            title: tr("🌐 软件官网 (kurocat.cc)", "🌐 Website (kurocat.cc)", "🌐 Сайт (kurocat.cc)"),
-            action: #selector(openWebsite),
-            keyEquivalent: ""
-        )
-        websiteItem.target = self
-        menu.addItem(websiteItem)
-
-        let levelKbItem = NSMenuItem(
-            title: tr("键盘水平摆放（平行屏幕）", "Level Keyboard (Parallel to Screen)", "Ровная клавиатура (параллельно экрану)"),
-            action: #selector(toggleLevelKeyboard),
-            keyEquivalent: ""
-        )
-        levelKbItem.target = self
-        levelKbItem.state = settings.levelKeyboard ? .on : .off
-        menu.addItem(levelKbItem)
-
-        let settingsItem = NSMenuItem(title: tr("⚙️ 设置…", "⚙️ Settings…", "⚙️ Настройки…"), action: #selector(openSettingsWindow), keyEquivalent: ",")
-        settingsItem.target = self
-        menu.addItem(settingsItem)
-
         menu.addItem(.separator())
 
-        let changelogItem = NSMenuItem(
-            title: tr("✨ 更新日志 (v\(currentAppVersion))", "✨ What's New (v\(currentAppVersion))", "✨ Что нового (v\(currentAppVersion))"),
-            action: #selector(openChangelog),
-            keyEquivalent: ""
-        )
-        changelogItem.target = self
-        menu.addItem(changelogItem)
-
-        if let ver = availableUpdateVersion {
-            let title = isUpdating
-                ? tr("⏳ 正在下载更新 \(ver)...", "⏳ Downloading update \(ver)...", "⏳ Загрузка обновления \(ver)...")
-                : tr("🆕 发现新版本 \(ver) — 点击自动更新", "🆕 Update Available \(ver) — Click to Update", "🆕 Доступно обновление \(ver) — нажмите, чтобы обновить")
-            let updateItem = NSMenuItem(title: title, action: #selector(openUpdateDownload), keyEquivalent: "")
-            updateItem.target = self
-            updateItem.isEnabled = !isUpdating
-            menu.addItem(updateItem)
-        } else {
-            let checkTitle = isCheckingUpdates
-                ? tr("⏳ 正在检查更新...", "⏳ Checking for Updates...", "⏳ Проверка обновлений...")
-                : tr("检查更新 (v\(currentAppVersion))", "Check for Updates (v\(currentAppVersion))", "Проверить обновления (v\(currentAppVersion))")
-            let checkItem = NSMenuItem(
-                title: checkTitle,
-                action: #selector(manualCheckForUpdates),
-                keyEquivalent: ""
-            )
-            checkItem.target = self
-            checkItem.isEnabled = !isCheckingUpdates
-            menu.addItem(checkItem)
-        }
-
-        menu.addItem(.separator())
-
-        let relaunchItem = NSMenuItem(title: tr("重启 KuroCat", "Restart KuroCat", "Перезапустить KuroCat"), action: #selector(relaunchApp), keyEquivalent: "")
+        let relaunchItem = NSMenuItem(title: "重启 \(petName)", action: #selector(relaunchApp), keyEquivalent: "")
         relaunchItem.target = self
         menu.addItem(relaunchItem)
 
-        let quitItem = NSMenuItem(title: tr("退出 KuroCat", "Quit KuroCat", "Выйти из KuroCat"), action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "退出 \(petName)", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 

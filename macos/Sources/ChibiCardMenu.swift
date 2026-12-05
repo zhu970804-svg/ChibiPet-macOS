@@ -1,0 +1,376 @@
+import AppKit
+import CoreGraphics
+import Foundation
+
+// MARK: - 100% 对齐 Windows 版的暗色圆角卡片式控制面板 (macOS 原生 NSPanel)
+
+struct ChibiCardState {
+    var displayName: String = "乌萨奇"
+    var statusText: String = "监听中"
+    var totalKeys: Int = 0
+    var kpm: Int = 0
+    var pets: Int = 0
+    var passwordPrivacy: Bool = true
+    var showKeyBadges: Bool = true
+    var fullClickThrough: Bool = false
+    var alwaysOnTop: Bool = true
+    var autoHeadphones: Bool = true
+    var flipHorizontal: Bool = false
+    var levelKeyboard: Bool = true
+    var scale: CGFloat = 1.0
+    var keyboardTheme: KeyboardTheme = .retroCream
+    var obsCaptureMode: Int = 0
+    var isVisible: Bool = true
+}
+
+enum ChibiCardAction {
+    case togglePasswordPrivacy
+    case toggleKeyBadges
+    case toggleClickThrough
+    case toggleAlwaysOnTop
+    case toggleHeadphones
+    case toggleFlip
+    case toggleLevelKeyboard
+    case setScale(CGFloat)
+    case setKeyboardTheme(KeyboardTheme)
+    case setObsMode(Int)
+    case reloadCharacter
+    case toggleVisible
+    case quitApp
+}
+
+final class ChibiCardMenuController {
+    static let shared = ChibiCardMenuController()
+
+    private var panel: NSPanel?
+    private var cardView: ChibiCardMenuView?
+    private var outsideMonitor: Any?
+    private var localMonitor: Any?
+    private var onAction: ((ChibiCardAction) -> Void)?
+    private var stateProvider: (() -> ChibiCardState)?
+
+    var isOpen: Bool {
+        panel?.isVisible ?? false
+    }
+
+    func show(at screenPt: NSPoint, stateProvider: @escaping () -> ChibiCardState, onAction: @escaping (ChibiCardAction) -> Void) {
+        close()
+        self.stateProvider = stateProvider
+        self.onAction = onAction
+
+        let w: CGFloat = 310
+        let h: CGFloat = 556
+
+        // 智能贴边定位（绝不跑出屏幕外）
+        let screenFrame = NSScreen.screens.first(where: { $0.frame.contains(screenPt) })?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+            ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        var x = screenPt.x + 10
+        var y = screenPt.y - h + 24
+        if x + w > screenFrame.maxX - 8 { x = screenPt.x - w - 10 }
+        if x < screenFrame.minX + 8 { x = screenFrame.minX + 8 }
+        if y < screenFrame.minY + 8 { y = screenFrame.minY + 8 }
+        if y + h > screenFrame.maxY - 8 { y = screenFrame.maxY - h - 8 }
+
+        let p = NSPanel(
+            contentRect: CGRect(x: x, y: y, width: w, height: h),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 2)
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        p.isReleasedWhenClosed = false
+
+        let view = ChibiCardMenuView(frame: CGRect(x: 0, y: 0, width: w, height: h))
+        view.state = stateProvider()
+        view.onClickAction = { [weak self] action in
+            guard let self else { return }
+            self.onAction?(action)
+            switch action {
+            case .quitApp, .toggleVisible:
+                self.close()
+            default:
+                if let sp = self.stateProvider {
+                    self.cardView?.state = sp()
+                    self.cardView?.needsDisplay = true
+                }
+            }
+        }
+        view.onClose = { [weak self] in self?.close() }
+        p.contentView = view
+        p.orderFrontRegardless()
+
+        self.panel = p
+        self.cardView = view
+
+        // 点击卡片外部自动收起
+        outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            self?.close()
+        }
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] ev in
+            guard let self, let panel = self.panel else { return ev }
+            if ev.type == .keyDown && ev.keyCode == 53 { // ESC
+                self.close()
+                return nil
+            }
+            if ev.window !== panel {
+                self.close()
+            }
+            return ev
+        }
+    }
+
+    func close() {
+        if let m = outsideMonitor { NSEvent.removeMonitor(m); outsideMonitor = nil }
+        if let m = localMonitor { NSEvent.removeMonitor(m); localMonitor = nil }
+        panel?.orderOut(nil)
+        panel = nil
+        cardView = nil
+    }
+}
+
+private final class ChibiCardMenuView: NSView {
+    override var isFlipped: Bool { true }
+
+    var state = ChibiCardState()
+    var onClickAction: ((ChibiCardAction) -> Void)?
+    var onClose: (() -> Void)?
+
+    private struct HitZone {
+        let rect: CGRect
+        let action: ChibiCardAction?
+        let isClose: Bool
+    }
+    private var zones: [HitZone] = []
+    private var hoverIdx: Int = -1
+    private var trackingAreaRef: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let ta = trackingAreaRef { removeTrackingArea(ta) }
+        let ta = NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways], owner: self, userInfo: nil)
+        addTrackingArea(ta)
+        trackingAreaRef = ta
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        let idx = zones.firstIndex(where: { $0.rect.contains(pt) }) ?? -1
+        if idx != hoverIdx {
+            hoverIdx = idx
+            needsDisplay = true
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if hoverIdx != -1 {
+            hoverIdx = -1
+            needsDisplay = true
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        for z in zones where z.rect.contains(pt) {
+            if z.isClose {
+                onClose?()
+            } else if let act = z.action {
+                onClickAction?(act)
+            }
+            return
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        zones.removeAll()
+
+        let w = bounds.width
+        let h = bounds.height
+
+        // 1. 暗色圆角主背景 + 细边框
+        let bgPath = CGPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), cornerWidth: 18, cornerHeight: 18, transform: nil)
+        ctx.addPath(bgPath)
+        ctx.setFillColor(NSColor(calibratedRed: 0.11, green: 0.12, blue: 0.16, alpha: 0.96).cgColor)
+        ctx.fillPath()
+        ctx.addPath(bgPath)
+        ctx.setStrokeColor(NSColor(calibratedRed: 0.28, green: 0.30, blue: 0.38, alpha: 0.85).cgColor)
+        ctx.setLineWidth(1.2)
+        ctx.strokePath()
+
+        let pad: CGFloat = 16
+        let innerW = w - pad * 2
+
+        // 2. 顶部粉色角色徽章 + 右上角关闭按钮
+        let badgeRect = CGRect(x: pad, y: 14, width: 136, height: 30)
+        drawPill(ctx, rect: badgeRect, radius: 12,
+                 fill: NSColor(calibratedRed: 1.0, green: 0.62, blue: 0.77, alpha: 1.0),
+                 stroke: nil)
+        drawCenteredText("♥ \(state.displayName)", in: badgeRect, size: 14, bold: true,
+                         color: NSColor(calibratedRed: 0.18, green: 0.08, blue: 0.13, alpha: 1.0))
+
+        let closeRect = CGRect(x: w - pad - 26, y: 16, width: 26, height: 26)
+        let closeIdx = zones.count
+        zones.append(HitZone(rect: closeRect, action: nil, isClose: true))
+        if hoverIdx == closeIdx {
+            drawPill(ctx, rect: closeRect, radius: 8, fill: NSColor(white: 1.0, alpha: 0.12), stroke: nil)
+        }
+        drawCenteredText("×", in: closeRect, size: 16, bold: false, color: NSColor(white: 0.72, alpha: 1.0))
+
+        // 实时状态行
+        let statStr = "● \(state.statusText) · 击键 \(state.totalKeys) · KPM \(state.kpm) · 摸头 \(state.pets)"
+        drawLeftText(statStr, x: pad + 2, y: 51, size: 11, bold: false,
+                     color: NSColor(calibratedRed: 0.68, green: 0.71, blue: 0.82, alpha: 1.0))
+
+        // 分割线
+        ctx.setFillColor(NSColor(white: 1.0, alpha: 0.09).cgColor)
+        ctx.fill(CGRect(x: pad, y: 72, width: innerW, height: 1))
+
+        // 3. 7 项开关列表
+        let toggles: [(String, Bool, ChibiCardAction)] = [
+            ("输密码自动闭眼防偷窥", state.passwordPrivacy, .togglePasswordPrivacy),
+            ("悬浮按键气泡", state.showKeyBadges, .toggleKeyBadges),
+            ("锁定鼠标穿透 (Option 解锁)", state.fullClickThrough, .toggleClickThrough),
+            ("始终置顶显示", state.alwaysOnTop, .toggleAlwaysOnTop),
+            ("听歌自动戴耳机", state.autoHeadphones, .toggleHeadphones),
+            ("水平镜像翻转", state.flipHorizontal, .toggleFlip),
+            ("键盘水平摆放", state.levelKeyboard, .toggleLevelKeyboard),
+        ]
+        var y: CGFloat = 80
+        for (title, on, act) in toggles {
+            let rowRect = CGRect(x: pad - 4, y: y, width: innerW + 8, height: 30)
+            let zIdx = zones.count
+            zones.append(HitZone(rect: rowRect, action: act, isClose: false))
+            if hoverIdx == zIdx {
+                drawPill(ctx, rect: rowRect, radius: 8, fill: NSColor(white: 1.0, alpha: 0.08), stroke: nil)
+            }
+            drawLeftText(title, x: pad + 4, y: y + 7, size: 13, bold: false, color: NSColor(white: 0.93, alpha: 1.0))
+            if on {
+                drawGreenCheck(ctx, cx: w - pad - 12, cy: y + 15)
+            }
+            y += 31
+        }
+
+        // 4. 桌宠大小 (3 档)
+        y += 6
+        drawLeftText("桌宠大小", x: pad + 2, y: y, size: 11.5, bold: false,
+                     color: NSColor(calibratedRed: 0.66, green: 0.70, blue: 0.80, alpha: 1.0))
+        y += 20
+        let sizes: [(String, CGFloat)] = [("小 75%", 0.75), ("标准 100%", 1.0), ("大 130%", 1.30)]
+        let sw = (innerW - 12) / 3.0
+        for (i, (lbl, sc)) in sizes.enumerated() {
+            let r = CGRect(x: pad + CGFloat(i) * (sw + 6), y: y, width: sw, height: 28)
+            let active = abs(state.scale - sc) < 0.08
+            drawOptionPill(ctx, rect: r, title: lbl, active: active, action: .setScale(sc))
+        }
+        y += 38
+
+        // 5. 键盘配色 (3 套原生配色)
+        drawLeftText("键盘配色", x: pad + 2, y: y, size: 11.5, bold: false,
+                     color: NSColor(calibratedRed: 0.66, green: 0.70, blue: 0.80, alpha: 1.0))
+        y += 20
+        let kbs: [(String, KeyboardTheme)] = [
+            ("● 复古奶油", .retroCream),
+            ("● 经典奶白", .classicMilk),
+            ("● 暗夜极客", .midnightHacker),
+        ]
+        for (i, (lbl, th)) in kbs.enumerated() {
+            let r = CGRect(x: pad + CGFloat(i) * (sw + 6), y: y, width: sw, height: 28)
+            drawOptionPill(ctx, rect: r, title: lbl, active: state.keyboardTheme == th, action: .setKeyboardTheme(th))
+        }
+        y += 38
+
+        // 6. 直播捕获 (3 档)
+        drawLeftText("直播捕获", x: pad + 2, y: y, size: 11.5, bold: false,
+                     color: NSColor(calibratedRed: 0.66, green: 0.70, blue: 0.80, alpha: 1.0))
+        y += 20
+        let obsModes: [(String, Int)] = [("正常悬浮", 0), ("OBS 透明", 1), ("绿幕直播", 2)]
+        for (i, (lbl, mode)) in obsModes.enumerated() {
+            let r = CGRect(x: pad + CGFloat(i) * (sw + 6), y: y, width: sw, height: 28)
+            drawOptionPill(ctx, rect: r, title: lbl, active: state.obsCaptureMode == mode, action: .setObsMode(mode))
+        }
+        y += 42
+
+        // 7. 底部操作栏：刷新素材 / 隐藏桌宠 / 退出
+        let r1 = CGRect(x: pad, y: y, width: sw, height: 32)
+        let r2 = CGRect(x: pad + sw + 6, y: y, width: sw, height: 32)
+        let r3 = CGRect(x: pad + (sw + 6) * 2, y: y, width: sw, height: 32)
+        drawOptionPill(ctx, rect: r1, title: "刷新素材", active: false, action: .reloadCharacter)
+        drawOptionPill(ctx, rect: r2, title: state.isVisible ? "隐藏桌宠" : "显示桌宠", active: false, action: .toggleVisible)
+        drawDangerPill(ctx, rect: r3, title: "退出", action: .quitApp)
+    }
+
+    private func drawOptionPill(_ ctx: CGContext, rect: CGRect, title: String, active: Bool, action: ChibiCardAction) {
+        let zIdx = zones.count
+        zones.append(HitZone(rect: rect, action: action, isClose: false))
+        let isHover = (hoverIdx == zIdx)
+        let fill: NSColor
+        let stroke: NSColor
+        let fg: NSColor
+        if active {
+            fill = NSColor(calibratedRed: 1.0, green: 0.56, blue: 0.74, alpha: 1.0)
+            stroke = NSColor(calibratedRed: 1.0, green: 0.76, blue: 0.86, alpha: 1.0)
+            fg = NSColor(calibratedRed: 0.18, green: 0.07, blue: 0.12, alpha: 1.0)
+        } else {
+            fill = NSColor(calibratedRed: 0.17, green: 0.19, blue: 0.25, alpha: isHover ? 1.0 : 0.92)
+            stroke = NSColor(calibratedRed: 0.30, green: 0.33, blue: 0.42, alpha: isHover ? 0.95 : 0.65)
+            fg = NSColor(white: 0.90, alpha: 1.0)
+        }
+        drawPill(ctx, rect: rect, radius: 9, fill: fill, stroke: stroke)
+        drawCenteredText(title, in: rect, size: 12, bold: active, color: fg)
+    }
+
+    private func drawDangerPill(_ ctx: CGContext, rect: CGRect, title: String, action: ChibiCardAction) {
+        let zIdx = zones.count
+        zones.append(HitZone(rect: rect, action: action, isClose: false))
+        let isHover = (hoverIdx == zIdx)
+        let fill = NSColor(calibratedRed: isHover ? 0.52 : 0.38, green: 0.14, blue: 0.20, alpha: 0.95)
+        let stroke = NSColor(calibratedRed: 0.70, green: 0.24, blue: 0.32, alpha: 0.85)
+        drawPill(ctx, rect: rect, radius: 9, fill: fill, stroke: stroke)
+        drawCenteredText(title, in: rect, size: 12, bold: true, color: NSColor(white: 0.96, alpha: 1.0))
+    }
+
+    private func drawPill(_ ctx: CGContext, rect: CGRect, radius: CGFloat, fill: NSColor, stroke: NSColor?) {
+        let p = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        ctx.addPath(p)
+        ctx.setFillColor(fill.cgColor)
+        ctx.fillPath()
+        if let st = stroke {
+            ctx.addPath(p)
+            ctx.setStrokeColor(st.cgColor)
+            ctx.setLineWidth(1.0)
+            ctx.strokePath()
+        }
+    }
+
+    private func drawGreenCheck(_ ctx: CGContext, cx: CGFloat, cy: CGFloat) {
+        ctx.saveGState()
+        ctx.setStrokeColor(NSColor(calibratedRed: 0.68, green: 0.92, blue: 0.38, alpha: 1.0).cgColor)
+        ctx.setLineWidth(2.0)
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+        ctx.move(to: CGPoint(x: cx - 5, y: cy + 0.5))
+        ctx.addLine(to: CGPoint(x: cx - 1.5, y: cy + 4))
+        ctx.addLine(to: CGPoint(x: cx + 5.5, y: cy - 4))
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+
+    private func drawLeftText(_ s: String, x: CGFloat, y: CGFloat, size: CGFloat, bold: Bool, color: NSColor) {
+        let font = bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+        (s as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: attrs)
+    }
+
+    private func drawCenteredText(_ s: String, in rect: CGRect, size: CGFloat, bold: Bool, color: NSColor) {
+        let font = bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+        let sz = (s as NSString).size(withAttributes: attrs)
+        let pt = NSPoint(x: rect.midX - sz.width * 0.5, y: rect.midY - sz.height * 0.5)
+        (s as NSString).draw(at: pt, withAttributes: attrs)
+    }
+}
