@@ -1,0 +1,259 @@
+{
+  "name": "小八",
+  "headX": 184.0,
+  "headY": 148.0,
+  "bodyX": 184.0,
+  "bodyY": 205.0,
+  "globalScale": 1.0,
+  "yawRange": 10.0,
+  "pitchRange": 7.0,
+  "tiltDeg": 4.8,
+  "gazeRangeX": 2.2,
+  "gazeRangeY": 1.8,
+  "earSwingDeg": 3.0,
+  "armWidth": 10.6,
+  "showHeadphones": true,
+  "showMouseHand": true,
+  "parts": {
+    "body": {
+      "file": "body.png",
+      "dx": 0.0,
+      "dy": 0.0,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.47,
+      "parallax": 0.25,
+      "enabled": true
+    },
+    "lift_body": {
+      "file": "lift_body.png",
+      "dx": 0.0,
+      "dy": 6.0,
+      "px": 0.5,
+      "py": 0.45,
+      "scale": 0.47,
+      "parallax": 0.2,
+      "enabled": true
+    },
+    "ear_L": {
+      "file": "ear_L.png",
+      "dx": -31.54875,
+      "dy": -31.284374999999997,
+      "px": 0.503,
+      "py": 0.552,
+      "scale": 0.35441576086956517,
+      "parallax": 0.6,
+      "enabled": true
+    },
+    "ear_R": {
+      "file": "ear_R.png",
+      "dx": 31.54875,
+      "dy": -31.284374999999997,
+      "px": 0.497,
+      "py": 0.552,
+      "scale": 0.35441576086956517,
+      "parallax": 0.6,
+      "enabled": true
+    },
+    "head": {
+      "file": "head.png",
+      "dx": 0.0,
+      "dy": 0.0,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.47,
+      "parallax": 0.6,
+      "enabled": true
+    },
+    "eye_L": {
+      "file": "eye_L.png",
+      "dx": -18.682499999999997,
+      "dy": 9.253124999999999,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.275,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "eye_R": {
+      "file": "eye_R.png",
+      "dx": 18.506249999999998,
+      "dy": 9.429375,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.275,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "pupil_L": {
+      "file": "pupil_L.png",
+      "dx": -18.682499999999997,
+      "dy": 8.548124999999999,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.24,
+      "parallax": 1.04,
+      "enabled": true
+    },
+    "pupil_R": {
+      "file": "pupil_R.png",
+      "dx": 18.506249999999998,
+      "dy": 8.724375,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.24,
+      "parallax": 1.04,
+      "enabled": true
+    },
+    "eye_hi_L": {
+      "file": "eye_hi_L.png",
+      "dx": -18.682499999999997,
+      "dy": 8.548124999999999,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.24,
+      "parallax": 1.06,
+      "enabled": true
+    },
+    "eye_hi_R": {
+      "file": "eye_hi_R.png",
+      "dx": 18.506249999999998,
+      "dy": 8.724375,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.24,
+      "parallax": 1.06,
+      "enabled": true
+    },
+    "eye_closed_L": {
+      "file": "eye_closed_L.png",
+      "dx": -18.682499999999997,
+      "dy": 9.958124999999999,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.3,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "eye_closed_R": {
+      "file": "eye_closed_R.png",
+      "dx": 18.506249999999998,
+      "dy": 10.134374999999999,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.3,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "eye_happy_L": {
+      "file": "eye_happy_L.png",
+      "dx": -18.682499999999997,
+      "dy": 9.958124999999999,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.32,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "eye_happy_R": {
+      "file": "eye_happy_R.png",
+      "dx": 18.506249999999998,
+      "dy": 10.134374999999999,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.32,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "mouth": {
+      "file": "mouth.png",
+      "dx": 0.17625,
+      "dy": 22.295624999999998,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.268,
+      "parallax": 1.04,
+      "enabled": true
+    },
+    "hair_front": {
+      "file": "hair_front.png",
+      "dx": -0.705,
+      "dy": -5.7281249999999995,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.27,
+      "parallax": 1.02,
+      "enabled": true
+    },
+    "arm_L": {
+      "file": "arm_L.png",
+      "dx": 0.0,
+      "dy": 0.0,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 1.0,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "arm_R": {
+      "file": "arm_R.png",
+      "dx": 0.0,
+      "dy": 0.0,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 1.0,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "hand_L": {
+      "file": "hand_L.png",
+      "dx": 0.0,
+      "dy": 0.0,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.46,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "hand_R": {
+      "file": "hand_R.png",
+      "dx": 0.0,
+      "dy": 0.0,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.46,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "sleep_bubble": {
+      "file": "sleep_bubble.png",
+      "dx": 12.0,
+      "dy": 12.0,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.42,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "anger_mark": {
+      "file": "anger_mark.png",
+      "dx": 38.0,
+      "dy": -34.0,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.42,
+      "parallax": 1.0,
+      "enabled": true
+    },
+    "heart": {
+      "file": "heart.png",
+      "dx": 38.0,
+      "dy": -36.0,
+      "px": 0.5,
+      "py": 0.5,
+      "scale": 0.45,
+      "parallax": 1.0,
+      "enabled": true
+    }
+  }
+}
