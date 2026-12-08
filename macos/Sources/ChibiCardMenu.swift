@@ -114,6 +114,11 @@ final class ChibiCardMenuController {
             }
         }
         view.onClose = { [weak self] in self?.close() }
+        view.onAbout = { [weak self] in
+            let name = self?.cardView?.state.displayName ?? "ChibiPet"
+            self?.close()
+            ChibiAboutPanelController.shared.show(petName: name)
+        }
         p.contentView = view
         p.orderFrontRegardless()
 
@@ -152,11 +157,13 @@ private final class ChibiCardMenuView: NSView {
     var state = ChibiCardState()
     var onClickAction: ((ChibiCardAction) -> Void)?
     var onClose: (() -> Void)?
+    var onAbout: (() -> Void)?
 
     private struct HitZone {
         let rect: CGRect
         let action: ChibiCardAction?
         let isClose: Bool
+        let isAbout: Bool
     }
     private var zones: [HitZone] = []
     private var hoverIdx: Int = -1
@@ -191,6 +198,8 @@ private final class ChibiCardMenuView: NSView {
         for z in zones where z.rect.contains(pt) {
             if z.isClose {
                 onClose?()
+            } else if z.isAbout {
+                onAbout?()
             } else if let act = z.action {
                 onClickAction?(act)
             }
@@ -226,9 +235,19 @@ private final class ChibiCardMenuView: NSView {
         drawCenteredText("♥ \(state.displayName)", in: badgeRect, size: 14, bold: true,
                          color: NSColor(calibratedRed: 0.18, green: 0.08, blue: 0.13, alpha: 1.0))
 
+        // 右上角「关于」小按钮（与关闭按钮并排，点击弹出粉白版权弹窗！）
+        let aboutRect = CGRect(x: w - pad - 26 - 48, y: 16, width: 42, height: 26)
+        let aboutIdx = zones.count
+        zones.append(HitZone(rect: aboutRect, action: nil, isClose: false, isAbout: true))
+        drawPill(ctx, rect: aboutRect, radius: 9,
+                 fill: NSColor(calibratedRed: 1.0, green: 0.56, blue: 0.74, alpha: hoverIdx == aboutIdx ? 0.34 : 0.20),
+                 stroke: NSColor(calibratedRed: 1.0, green: 0.68, blue: 0.82, alpha: 0.78))
+        drawCenteredText("关于", in: aboutRect, size: 11.5, bold: true,
+                         color: NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.91, alpha: 1.0))
+
         let closeRect = CGRect(x: w - pad - 26, y: 16, width: 26, height: 26)
         let closeIdx = zones.count
-        zones.append(HitZone(rect: closeRect, action: nil, isClose: true))
+        zones.append(HitZone(rect: closeRect, action: nil, isClose: true, isAbout: false))
         if hoverIdx == closeIdx {
             drawPill(ctx, rect: closeRect, radius: 8, fill: NSColor(white: 1.0, alpha: 0.12), stroke: nil)
         }
@@ -257,7 +276,7 @@ private final class ChibiCardMenuView: NSView {
         for (title, on, act) in toggles {
             let rowRect = CGRect(x: pad - 4, y: y, width: innerW + 8, height: 30)
             let zIdx = zones.count
-            zones.append(HitZone(rect: rowRect, action: act, isClose: false))
+            zones.append(HitZone(rect: rowRect, action: act, isClose: false, isAbout: false))
             if hoverIdx == zIdx {
                 drawPill(ctx, rect: rowRect, radius: 8, fill: NSColor(white: 1.0, alpha: 0.08), stroke: nil)
             }
@@ -393,7 +412,7 @@ private final class ChibiCardMenuView: NSView {
 
     private func drawOptionPill(_ ctx: CGContext, rect: CGRect, title: String, active: Bool, action: ChibiCardAction) {
         let zIdx = zones.count
-        zones.append(HitZone(rect: rect, action: action, isClose: false))
+        zones.append(HitZone(rect: rect, action: action, isClose: false, isAbout: false))
         let isHover = (hoverIdx == zIdx)
         let fill: NSColor
         let stroke: NSColor
@@ -413,7 +432,7 @@ private final class ChibiCardMenuView: NSView {
 
     private func drawDangerPill(_ ctx: CGContext, rect: CGRect, title: String, action: ChibiCardAction) {
         let zIdx = zones.count
-        zones.append(HitZone(rect: rect, action: action, isClose: false))
+        zones.append(HitZone(rect: rect, action: action, isClose: false, isAbout: false))
         let isHover = (hoverIdx == zIdx)
         let fill = NSColor(calibratedRed: isHover ? 0.52 : 0.38, green: 0.14, blue: 0.20, alpha: 0.95)
         let stroke = NSColor(calibratedRed: 0.70, green: 0.24, blue: 0.32, alpha: 0.85)
@@ -459,5 +478,134 @@ private final class ChibiCardMenuView: NSView {
         let sz = (s as NSString).size(withAttributes: attrs)
         let pt = NSPoint(x: rect.midX - sz.width * 0.5, y: rect.midY - sz.height * 0.5)
         (s as NSString).draw(at: pt, withAttributes: attrs)
+    }
+}
+
+// MARK: - 右上角「关于」高颜值粉白圆角版权弹窗（100% 同步 Windows 版！）
+
+final class ChibiAboutPanelController {
+    static let shared = ChibiAboutPanelController()
+
+    private var panel: NSPanel?
+    private var localMonitor: Any?
+
+    func show(petName: String) {
+        close()
+        let w: CGFloat = 310
+        let h: CGFloat = 250
+        let screenFrame = NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let x = screenFrame.midX - w * 0.5
+        let y = screenFrame.midY - h * 0.5
+
+        let p = NSPanel(
+            contentRect: CGRect(x: x, y: y, width: w, height: h),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 3)
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        p.isReleasedWhenClosed = false
+
+        let view = ChibiAboutView(frame: CGRect(x: 0, y: 0, width: w, height: h))
+        view.petName = petName
+        view.onClose = { [weak self] in self?.close() }
+        p.contentView = view
+        p.orderFrontRegardless()
+        self.panel = p
+
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] ev in
+            if ev.keyCode == 53 {
+                self?.close()
+                return nil
+            }
+            return ev
+        }
+    }
+
+    func close() {
+        if let m = localMonitor { NSEvent.removeMonitor(m); localMonitor = nil }
+        panel?.orderOut(nil)
+        panel = nil
+    }
+}
+
+private final class ChibiAboutView: NSView {
+    override var isFlipped: Bool { true }
+    var petName: String = "ChibiPet"
+    var onClose: (() -> Void)?
+    private var okRect = CGRect.zero
+
+    override func mouseDown(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        if okRect.contains(pt) || pt.x > bounds.width - 44 && pt.y < 44 {
+            onClose?()
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let w = bounds.width
+        let h = bounds.height
+
+        // 粉白奶油圆角底卡
+        let bg = CGPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), cornerWidth: 20, cornerHeight: 20, transform: nil)
+        ctx.addPath(bg)
+        ctx.setFillColor(NSColor(calibratedRed: 1.0, green: 0.965, blue: 0.98, alpha: 0.98).cgColor)
+        ctx.fillPath()
+        ctx.addPath(bg)
+        ctx.setStrokeColor(NSColor(calibratedRed: 0.98, green: 0.64, blue: 0.78, alpha: 0.95).cgColor)
+        ctx.setLineWidth(2.0)
+        ctx.strokePath()
+
+        // 顶部粉色圆角标题带
+        let hdr = CGPath(roundedRect: CGRect(x: 16, y: 14, width: w - 32, height: 34), cornerWidth: 14, cornerHeight: 14, transform: nil)
+        ctx.addPath(hdr)
+        ctx.setFillColor(NSColor(calibratedRed: 1.0, green: 0.58, blue: 0.75, alpha: 1.0).cgColor)
+        ctx.fillPath()
+
+        drawCenter("♥ 关于 \(petName) 桌宠", rect: CGRect(x: 16, y: 14, width: w - 32, height: 34), size: 14, bold: true, color: .white)
+
+        let infoLines: [(String, String)] = [
+            ("设计人员", "招财贝贝"),
+            ("小红书号", "pppzZZa"),
+            ("联系邮箱", "zhu970804@gmail.com"),
+        ]
+        var y: CGFloat = 66
+        for (k, v) in infoLines {
+            let box = CGPath(roundedRect: CGRect(x: 18, y: y, width: w - 36, height: 28), cornerWidth: 9, cornerHeight: 9, transform: nil)
+            ctx.addPath(box)
+            ctx.setFillColor(NSColor.white.cgColor)
+            ctx.fillPath()
+            drawLeft("\(k)：", x: 28, y: y + 6, size: 12.5, bold: true, color: NSColor(calibratedRed: 0.78, green: 0.34, blue: 0.54, alpha: 1.0))
+            drawLeft(v, x: 96, y: y + 6, size: 12.5, bold: false, color: NSColor(calibratedRed: 0.22, green: 0.16, blue: 0.24, alpha: 1.0))
+            y += 34
+        }
+
+        drawCenter("原图版权归属对应原作者 · 仅供交流学习与个人桌面娱乐",
+                   rect: CGRect(x: 14, y: 174, width: w - 28, height: 20), size: 10.5, bold: false,
+                   color: NSColor(calibratedRed: 0.58, green: 0.48, blue: 0.56, alpha: 1.0))
+
+        okRect = CGRect(x: (w - 110) * 0.5, y: h - 46, width: 110, height: 32)
+        let okPath = CGPath(roundedRect: okRect, cornerWidth: 16, cornerHeight: 16, transform: nil)
+        ctx.addPath(okPath)
+        ctx.setFillColor(NSColor(calibratedRed: 1.0, green: 0.54, blue: 0.73, alpha: 1.0).cgColor)
+        ctx.fillPath()
+        drawCenter("知道啦 ♥", rect: okRect, size: 13, bold: true, color: .white)
+    }
+
+    private func drawLeft(_ s: String, x: CGFloat, y: CGFloat, size: CGFloat, bold: Bool, color: NSColor) {
+        let font = bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size)
+        (s as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: [.font: font, .foregroundColor: color])
+    }
+
+    private func drawCenter(_ s: String, rect: CGRect, size: CGFloat, bold: Bool, color: NSColor) {
+        let font = bold ? NSFont.boldSystemFont(ofSize: size) : NSFont.systemFont(ofSize: size)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+        let sz = (s as NSString).size(withAttributes: attrs)
+        (s as NSString).draw(at: NSPoint(x: rect.midX - sz.width * 0.5, y: rect.midY - sz.height * 0.5), withAttributes: attrs)
     }
 }
