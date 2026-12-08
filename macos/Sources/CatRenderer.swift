@@ -404,7 +404,7 @@ enum CatRenderer {
         let kbSkin = settings.activeKeyboardSkin
 
         if ChibiEngine.shared.hasActiveCharacter() {
-            if scruff < 0.45 {
+            if scruff < 0.45 && !ChibiEngine.shared.cfg.deskMode {
                 drawMouse(in: ctx, physics: physics, kbSkin: kbSkin)
                 drawKeyboard(in: ctx, physics: physics, kbSkin: kbSkin, eyeTheme: settings.eyeTheme,
                              showLegends: settings.showKeyLegends, flipped: flipped,

@@ -564,7 +564,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             keyboardTheme: settings.keyboardTheme,
             mouseTheme: settings.mouseTheme,
             obsCaptureMode: settings.obsCaptureMode,
-            isVisible: isPetVisible
+            isVisible: isPetVisible,
+            deskMode: ChibiEngine.shared.cfg.deskMode,
+            deskTheme: ChibiEngine.shared.deskTheme,
+            wearGlasses: ChibiEngine.shared.wearGlasses,
+            autoMicroExpr: ChibiEngine.shared.autoMicroExpr
         )
     }
 
@@ -617,6 +621,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .setObsMode(let mode):
             s.obsCaptureMode = mode
             overlayWindow.applyOBSMode()
+        case .setDeskTheme(let th):
+            ChibiEngine.shared.deskTheme = th
+        case .triggerExpr(let mode):
+            ChibiEngine.shared.triggerExpr(mode, nowTime: overlayWindow.catView.physics.time, duration: 4.5)
+        case .toggleGlasses:
+            ChibiEngine.shared.wearGlasses.toggle()
+        case .toggleAutoMicroExpr:
+            ChibiEngine.shared.autoMicroExpr.toggle()
         case .reloadCharacter:
             _ = ChibiEngine.shared.reload()
         case .toggleVisible:

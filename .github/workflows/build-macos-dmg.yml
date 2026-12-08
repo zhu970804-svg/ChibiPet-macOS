@@ -6,7 +6,7 @@ on:
       character:
         description: "填角色简称（usagi / kkyuping / all）或任意发布包目录名（如 发布包_吉伊）"
         required: true
-        default: "发布包_小八"
+        default: "发布包_KKYUPING"
         type: string
   push:
     branches: [ main, master ]
@@ -32,7 +32,7 @@ jobs:
         run: |
           TARGET="${{ github.event.inputs.character }}"
           if [ -z "$TARGET" ]; then
-            TARGET="发布包_小八"
+            TARGET="发布包_KKYUPING"
           fi
           if [ "$TARGET" = "all" ]; then
             ./macos/build_mac_dmg.sh usagi

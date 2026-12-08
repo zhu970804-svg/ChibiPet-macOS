@@ -23,6 +23,10 @@ struct ChibiCardState {
     var mouseTheme: Int = 3
     var obsCaptureMode: Int = 0
     var isVisible: Bool = true
+    var deskMode: Bool = false
+    var deskTheme: Int = 0
+    var wearGlasses: Bool = false
+    var autoMicroExpr: Bool = true
 }
 
 enum ChibiCardAction {
@@ -38,6 +42,10 @@ enum ChibiCardAction {
     case setKeyboardTheme(KeyboardTheme)
     case setMouseTheme(Int)
     case setObsMode(Int)
+    case setDeskTheme(Int)
+    case triggerExpr(Int)
+    case toggleGlasses
+    case toggleAutoMicroExpr
     case reloadCharacter
     case toggleVisible
     case quitApp
@@ -62,8 +70,9 @@ final class ChibiCardMenuController {
         self.stateProvider = stateProvider
         self.onAction = onAction
 
+        let st0 = stateProvider()
         let w: CGFloat = 310
-        let h: CGFloat = 690
+        let h: CGFloat = st0.deskMode ? 698 : 690
 
         // 智能贴边定位（绝不跑出屏幕外）
         let screenFrame = NSScreen.screens.first(where: { $0.frame.contains(screenPt) })?.visibleFrame
@@ -273,52 +282,94 @@ private final class ChibiCardMenuView: NSView {
         }
         y += 35
 
-        // 5. 键盘方向 (面向角色 / 面向观众)
         let hw = (innerW - 8) / 2.0
-        drawLeftText("键盘方向", x: pad + 2, y: y, size: 11.5, bold: false,
-                     color: NSColor(calibratedRed: 0.66, green: 0.70, blue: 0.80, alpha: 1.0))
-        y += 19
-        drawOptionPill(ctx, rect: CGRect(x: pad, y: y, width: hw, height: 27),
-                       title: "面向角色", active: !state.keyboardFacingViewer, action: .setKeyboardFacingViewer(false))
-        drawOptionPill(ctx, rect: CGRect(x: pad + hw + 8, y: y, width: hw, height: 27),
-                       title: "面向观众", active: state.keyboardFacingViewer, action: .setKeyboardFacingViewer(true))
-        y += 35
+        if state.deskMode {
+            // 5. 主题桌台换肤 (3 套一键切换)
+            drawLeftText("主题桌台换肤", x: pad + 2, y: y, size: 11.5, bold: false,
+                         color: NSColor(calibratedRed: 0.66, green: 0.70, blue: 0.80, alpha: 1.0))
+            y += 19
+            let deskThemes: [(String, Int)] = [("星紫梦幻", 0), ("樱花粉甜", 1), ("暗夜赛博", 2)]
+            for (i, (lbl, idx)) in deskThemes.enumerated() {
+                let r = CGRect(x: pad + CGFloat(i) * (sw + 6), y: y, width: sw, height: 27)
+                drawOptionPill(ctx, rect: r, title: lbl, active: state.deskTheme == idx, action: .setDeskTheme(idx))
+            }
+            y += 36
 
-        // 6. 键盘配色 (4 套配色 2x2)
-        drawLeftText("键盘配色", x: pad + 2, y: y, size: 11.5, bold: false,
-                     color: NSColor(calibratedRed: 0.66, green: 0.70, blue: 0.80, alpha: 1.0))
-        y += 19
-        let kbs: [(String, KeyboardTheme)] = [
-            ("● 樱花奶昔", .sakuraMilk),
-            ("● 经典奶白", .classicMilk),
-            ("● 暗夜极客", .midnightHacker),
-            ("● 复古奶油", .retroCream),
-        ]
-        for (i, (lbl, th)) in kbs.enumerated() {
-            let col = i % 2
-            let row = i / 2
-            let r = CGRect(x: pad + CGFloat(col) * (hw + 8), y: y + CGFloat(row) * 33, width: hw, height: 27)
-            drawOptionPill(ctx, rect: r, title: lbl, active: state.keyboardTheme == th, action: .setKeyboardTheme(th))
-        }
-        y += 70
+            // 6. 趣味互动表情 & 道具 (4x2)
+            drawLeftText("趣味互动 & 道具", x: pad + 2, y: y, size: 11.5, bold: false,
+                         color: NSColor(calibratedRed: 0.66, green: 0.70, blue: 0.80, alpha: 1.0))
+            y += 19
+            let qw = (innerW - 15) / 4.0
+            let exprs: [(String, ChibiCardAction, Bool)] = [
+                ("吃西瓜",   .triggerExpr(8), false),
+                ("爱心眼",   .triggerExpr(1), false),
+                ("星星眼",   .triggerExpr(2), false),
+                ("委屈哭",   .triggerExpr(7), false),
+                ("流汗",     .triggerExpr(6), false),
+                ("圆框眼镜", .toggleGlasses,  state.wearGlasses),
+                ("全息屏",   .triggerExpr(9), false),
+                ("大平板",   .triggerExpr(10), false),
+            ]
+            for (i, (lbl, act, active)) in exprs.enumerated() {
+                let col = i % 4
+                let row = i / 4
+                let r = CGRect(x: pad + CGFloat(col) * (qw + 5), y: y + CGFloat(row) * 33, width: qw, height: 27)
+                drawOptionPill(ctx, rect: r, title: lbl, active: active, action: act)
+            }
+            y += 72
 
-        // 7. 鼠标配色 (4 套独立配色 2x2)
-        drawLeftText("鼠标配色", x: pad + 2, y: y, size: 11.5, bold: false,
-                     color: NSColor(calibratedRed: 0.66, green: 0.70, blue: 0.80, alpha: 1.0))
-        y += 19
-        let mice: [(String, Int)] = [
-            ("● 樱花粉白", 0),
-            ("● 经典纯白", 1),
-            ("● 暗夜石墨", 2),
-            ("● 复古奶油", 3),
-        ]
-        for (i, (lbl, idx)) in mice.enumerated() {
-            let col = i % 2
-            let row = i / 2
-            let r = CGRect(x: pad + CGFloat(col) * (hw + 8), y: y + CGFloat(row) * 33, width: hw, height: 27)
-            drawOptionPill(ctx, rect: r, title: lbl, active: state.mouseTheme == idx, action: .setMouseTheme(idx))
+            // 7. 自动随机微表情开关
+            drawOptionPill(ctx, rect: CGRect(x: pad, y: y, width: innerW, height: 27),
+                           title: state.autoMicroExpr ? "✓ 自动随机全脸微表情（已开启）" : "自动随机全脸微表情（已关闭）",
+                           active: state.autoMicroExpr, action: .toggleAutoMicroExpr)
+            y += 37
+        } else {
+            // 5. 键盘方向 (面向角色 / 面向观众)
+            drawLeftText("键盘方向", x: pad + 2, y: y, size: 11.5, bold: false,
+                         color: NSColor(calibratedRed: 0.66, green: 0.70, blue: 0.80, alpha: 1.0))
+            y += 19
+            drawOptionPill(ctx, rect: CGRect(x: pad, y: y, width: hw, height: 27),
+                           title: "面向角色", active: !state.keyboardFacingViewer, action: .setKeyboardFacingViewer(false))
+            drawOptionPill(ctx, rect: CGRect(x: pad + hw + 8, y: y, width: hw, height: 27),
+                           title: "面向观众", active: state.keyboardFacingViewer, action: .setKeyboardFacingViewer(true))
+            y += 35
+
+            // 6. 键盘配色 (4 套配色 2x2)
+            drawLeftText("键盘配色", x: pad + 2, y: y, size: 11.5, bold: false,
+                         color: NSColor(calibratedRed: 0.66, green: 0.70, blue: 0.80, alpha: 1.0))
+            y += 19
+            let kbs: [(String, KeyboardTheme)] = [
+                ("● 樱花奶昔", .sakuraMilk),
+                ("● 经典奶白", .classicMilk),
+                ("● 暗夜极客", .midnightHacker),
+                ("● 复古奶油", .retroCream),
+            ]
+            for (i, (lbl, th)) in kbs.enumerated() {
+                let col = i % 2
+                let row = i / 2
+                let r = CGRect(x: pad + CGFloat(col) * (hw + 8), y: y + CGFloat(row) * 33, width: hw, height: 27)
+                drawOptionPill(ctx, rect: r, title: lbl, active: state.keyboardTheme == th, action: .setKeyboardTheme(th))
+            }
+            y += 70
+
+            // 7. 鼠标配色 (4 套独立配色 2x2)
+            drawLeftText("鼠标配色", x: pad + 2, y: y, size: 11.5, bold: false,
+                         color: NSColor(calibratedRed: 0.66, green: 0.70, blue: 0.80, alpha: 1.0))
+            y += 19
+            let mice: [(String, Int)] = [
+                ("● 樱花粉白", 0),
+                ("● 经典纯白", 1),
+                ("● 暗夜石墨", 2),
+                ("● 复古奶油", 3),
+            ]
+            for (i, (lbl, idx)) in mice.enumerated() {
+                let col = i % 2
+                let row = i / 2
+                let r = CGRect(x: pad + CGFloat(col) * (hw + 8), y: y + CGFloat(row) * 33, width: hw, height: 27)
+                drawOptionPill(ctx, rect: r, title: lbl, active: state.mouseTheme == idx, action: .setMouseTheme(idx))
+            }
+            y += 70
         }
-        y += 70
 
         // 8. 直播捕获 (3 档)
         drawLeftText("直播捕获", x: pad + 2, y: y, size: 11.5, bold: false,
